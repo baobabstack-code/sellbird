@@ -52,6 +52,7 @@ MAIN_CONNECT_HINTS = {
     "microsoft": "Sign in with Microsoft below as this address (or run `sellbird microsoft auth`).",
     "smtp": "Fill in the SMTP settings under channels.email in sellbird.yaml and the "
             "password in .env, then run `sellbird doctor`.",
+    "baobabmail": "Add your Baobab Mail full-access API key (BAOBAB_MAIL_API_KEY) in Sending and keys.",
 }
 
 

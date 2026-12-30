@@ -952,6 +952,9 @@ class EnvConfig(BaseModel):
     # Microsoft 365 (channels.email.provider: microsoft)
     m365_client_id: str = ""
     m365_tenant_id: str = ""
+    # Baobab Mail REST API (channels.email.provider: baobabmail)
+    baobab_mail_api_key: str = ""
+    baobab_mail_api_url: str = "https://baobabmail.dev"
     # Optional: only used when compliance.precleared.enabled is true.
     precleared_api_key: str = ""
 
@@ -1070,6 +1073,7 @@ def load_brain_config(config_path: str | None = None) -> BrainConfig:
 
 def load_env() -> EnvConfig:
     """Load environment variables from .env file."""
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
     load_dotenv()
     env = EnvConfig(
         instantly_api_key=os.getenv("INSTANTLY_API_KEY", "").strip(),
@@ -1096,6 +1100,8 @@ def load_env() -> EnvConfig:
         imap_password=os.getenv("IMAP_PASSWORD", "").strip(),
         m365_client_id=os.getenv("M365_CLIENT_ID", "").strip(),
         m365_tenant_id=os.getenv("M365_TENANT_ID", "").strip(),
+        baobab_mail_api_key=os.getenv("BAOBAB_MAIL_API_KEY", "").strip(),
+        baobab_mail_api_url=os.getenv("BAOBAB_MAIL_API_URL", "https://baobabmail.dev").strip() or "https://baobabmail.dev",
         precleared_api_key=os.getenv("PRECLEARED_API_KEY", "").strip(),
     )
     return env
