@@ -127,8 +127,8 @@ def _build_openai_compat_transport():
     raw_models = [
         os.getenv("LITELLM_MODEL", "").strip(),
         "groq-qwen",
-        "free-auto",
         "groq-gpt-oss",
+        "free-auto",
     ]
     models: list[str] = []
     for m in raw_models:
@@ -152,6 +152,7 @@ def _build_openai_compat_transport():
         }
         per_model_timeout = min(float(timeout), 45.0)
         async with httpx.AsyncClient(timeout=per_model_timeout) as client:
+            want_json_obj = expect_json and "json array" not in prompt.lower()
             for model in models:
                 payload = {
                     "model": model,
@@ -159,8 +160,13 @@ def _build_openai_compat_transport():
                     "max_tokens": 4096,
                     "temperature": 0.2,
                 }
+                if want_json_obj:
+                    payload["response_format"] = {"type": "json_object"}
                 try:
                     resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 400 and "response_format" in payload:
+                        payload.pop("response_format", None)
+                        resp = await client.post(url, headers=headers, json=payload)
                     if resp.status_code != 200:
                         logger.warning(
                             f"LiteLLM {model} HTTP {resp.status_code} ({agent}/{task}): "
