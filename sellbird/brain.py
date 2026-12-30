@@ -127,9 +127,8 @@ def _build_openai_compat_transport():
     raw_models = [
         os.getenv("LITELLM_MODEL", "").strip(),
         "groq-qwen",
-        "gemini-3.8-flash",
-        "deepseek-pro",
         "free-auto",
+        "groq-gpt-oss",
     ]
     models: list[str] = []
     for m in raw_models:
@@ -151,7 +150,8 @@ def _build_openai_compat_transport():
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        per_model_timeout = min(float(timeout), 45.0)
+        async with httpx.AsyncClient(timeout=per_model_timeout) as client:
             for model in models:
                 payload = {
                     "model": model,
@@ -173,6 +173,7 @@ def _build_openai_compat_transport():
                     content = str(msg.get("content") or "")
                     content = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
                     if content:
+                        logger.info(f"LiteLLM {model} OK ({agent}/{task}, {len(content)} chars)")
                         return content
                     logger.warning(f"LiteLLM {model} returned empty content ({agent}/{task}).")
                 except Exception as e:
