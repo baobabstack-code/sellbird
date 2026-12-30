@@ -96,6 +96,94 @@ def _read_knowledge(folder: str, name: str) -> str:
         return read_user_text(shipped / folder / f"{name}.md")
 
 
+def _build_openai_compat_transport():
+    """Return an async OpenAI-compatible LiteLLM transport when configured, else None."""
+    import os
+    from dotenv import load_dotenv
+
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+    litellm_key = os.getenv("LITELLM_API_KEY", "").strip()
+    anth_base = os.getenv("ANTHROPIC_BASE_URL", "").strip()
+    anth_key = (os.getenv("ANTHROPIC_AUTH_TOKEN", "") or os.getenv("ANTHROPIC_API_KEY", "")).strip()
+
+    api_key = ""
+    base_url = ""
+    if litellm_key:
+        api_key = litellm_key
+        base_url = (
+            os.getenv("LITELLM_BASE_URL", "").strip()
+            or anth_base
+            or "https://litellm.baobabstack.duckdns.org"
+        )
+    elif anth_base and "api.anthropic.com" not in anth_base.lower() and anth_key.startswith("sk-"):
+        api_key = anth_key
+        base_url = anth_base
+
+    if not api_key or not base_url:
+        return None
+
+    base_url = base_url.rstrip("/")
+    raw_models = [
+        os.getenv("LITELLM_MODEL", "").strip(),
+        "groq-qwen",
+        "gemini-3.8-flash",
+        "deepseek-pro",
+        "free-auto",
+    ]
+    models: list[str] = []
+    for m in raw_models:
+        if m and m not in models:
+            models.append(m)
+
+    async def _transport(
+        prompt: str,
+        *,
+        agent: str = "",
+        task: str = "",
+        timeout: float = 120,
+        expect_json: bool = False,
+    ) -> str:
+        import httpx
+
+        url = f"{base_url}/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            for model in models:
+                payload = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": 4096,
+                    "temperature": 0.2,
+                }
+                try:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code != 200:
+                        logger.warning(
+                            f"LiteLLM {model} HTTP {resp.status_code} ({agent}/{task}): "
+                            f"{resp.text[:200]}"
+                        )
+                        continue
+                    data = resp.json()
+                    choices = data.get("choices") or []
+                    msg = (choices[0].get("message") or {}) if choices else {}
+                    content = str(msg.get("content") or "")
+                    content = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+                    if content:
+                        return content
+                    logger.warning(f"LiteLLM {model} returned empty content ({agent}/{task}).")
+                except Exception as e:
+                    logger.warning(
+                        f"LiteLLM {model} failed ({agent}/{task}): {type(e).__name__}: {e}"
+                    )
+        return ""
+
+    return _transport
+
+
 class Brain:
     def __init__(self, state: StateManager, brain_config=None, transport=None):
         """``transport``, when given, replaces the Claude and Codex CLIs: an
@@ -108,7 +196,7 @@ class Brain:
         from sellbird.config import BrainConfig
 
         self.state = state
-        self.transport = transport
+        self.transport = transport if transport is not None else _build_openai_compat_transport()
         self.config = brain_config or BrainConfig()
         self.provider = self.config.provider
         self.model = self.config.model
@@ -153,19 +241,9 @@ class Brain:
         return ""
 
     async def preflight(self) -> str:
-        """Can this Brain be used right now? Returns "" or the reason not.
-
-        Codex only (Claude keeps its existing behaviour): runs the adapter's
-        full pre-prompt check (CodexClient.preflight): CLI version, route and
-        lockdown attested with no login in the runtime, the native login read
-        only (expiry, renewal), then with the access-only copy the configured
-        model against the catalog, the ChatGPT account, and a started
-        tool-less thread. No turn, so no inference; nothing is written to the
-        native login. While paused, the check is repeated only when the login
-        file or the Codex executable changes, or every
-        PROVIDER_RECHECK_SECONDS, so a persistent problem doesn't start
-        runtimes every heartbeat.
-        """
+        """Can this Brain be used right now? Returns "" or the reason not."""
+        if self.transport is not None:
+            return self.paused_reason
         if self.provider != "codex":
             return await self._claude_preflight()
         from sellbird.codex import CodexError

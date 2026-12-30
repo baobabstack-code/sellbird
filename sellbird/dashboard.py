@@ -695,6 +695,7 @@ async def save_env_settings(request: Request):
                      "IMAP_HOST", "IMAP_PORT", "IMAP_USERNAME", "IMAP_PASSWORD",
                      "M365_CLIENT_ID", "M365_TENANT_ID",
                      "BAOBAB_MAIL_API_KEY", "BAOBAB_MAIL_API_URL",
+                     "LITELLM_API_KEY", "LITELLM_BASE_URL", "LITELLM_MODEL",
                      "REOON_API_KEY", "ZEROBOUNCE_API_KEY", "HUNTER_API_KEY"]:
             if key in data and data[key] is not None:
                 value = data[key]
@@ -720,7 +721,8 @@ async def save_env_settings(request: Request):
             # The sign-in clients take effect now, so the Inboxes tab can sign in
             # without a restart (load_dotenv never overwrites a value already set).
             for key in ("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "M365_CLIENT_ID", "M365_TENANT_ID",
-                        "BAOBAB_MAIL_API_KEY", "BAOBAB_MAIL_API_URL", "REOON_API_KEY"):
+                        "BAOBAB_MAIL_API_KEY", "BAOBAB_MAIL_API_URL", "REOON_API_KEY",
+                        "LITELLM_API_KEY", "LITELLM_BASE_URL", "LITELLM_MODEL"):
                 if key in updates:
                     os.environ[key] = updates[key]
     return {"success": True}
